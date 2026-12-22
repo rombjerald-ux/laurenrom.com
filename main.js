@@ -5,7 +5,6 @@
   var copyBtn = document.querySelector(".copy");
   var copyStatus = document.getElementById("copy-status");
   var sheet = document.querySelector(".sheet");
-  var column = document.querySelector(".column");
   var email = "rom.j.lauren@gmail.com";
 
   if (!helloBtn || !helloCard || !sheet) return;
@@ -15,6 +14,9 @@
   var showTimer = 0;
   var copyTimer = 0;
   var pointerKind = "mouse";
+  var pointerX = 0;
+  var pointerY = 0;
+  var PREVIEW_WIDTH = 428;
 
   function setInert(el, value) {
     try {
@@ -22,10 +24,6 @@
     } catch (err) {
       /* Older browsers ignore inert; visibility and pointer-events cover them. */
     }
-  }
-
-  function withinCard(target) {
-    return !!(target && target.closest && target.closest(".card"));
   }
 
   function closePreview() {
@@ -38,11 +36,20 @@
     active = null;
   }
 
+  function pointerOverPreviewOrLink() {
+    if (!active) return false;
+    var el = document.elementFromPoint(pointerX, pointerY);
+    if (!el) return false;
+    return active.preview.contains(el) || active.link.contains(el);
+  }
+
   function scheduleHide(link) {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(function () {
-      if (active && active.link === link) closePreview();
-    }, 280);
+      if (!active || active.link !== link) return;
+      if (pointerOverPreviewOrLink()) return;
+      closePreview();
+    }, 140);
   }
 
   function place(card, left, top) {
@@ -50,7 +57,36 @@
     card.style.top = Math.round(top) + "px";
   }
 
-  function positionCard(anchor, card, preferred) {
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function positionPreview(anchor, card) {
+    var margin = 12;
+    var rect = anchor.getBoundingClientRect();
+    var width = Math.min(PREVIEW_WIDTH, window.innerWidth - margin * 2);
+    card.style.width = width + "px";
+    card.style.maxHeight = "";
+    card.classList.remove("is-side", "is-left", "is-above");
+    card.style.removeProperty("--bridge");
+
+    var height = card.offsetHeight;
+    var left = rect.left + rect.width / 2 - width / 2;
+    var top = rect.top + rect.height / 2 - height / 2;
+
+    left = clamp(left, margin, window.innerWidth - margin - width);
+    top = clamp(top, margin, Math.max(margin, window.innerHeight - margin - height));
+
+    if (height > window.innerHeight - margin * 2) {
+      card.style.maxHeight = Math.floor(window.innerHeight - margin * 2) + "px";
+      height = card.offsetHeight;
+      top = margin;
+    }
+
+    place(card, left, top);
+  }
+
+  function positionHello(anchor, card, preferred) {
     var margin = 16;
     var gap = 28;
     var rect = anchor.getBoundingClientRect();
@@ -125,11 +161,12 @@
     var preview = document.getElementById(link.getAttribute("data-preview"));
     if (!preview) return;
     clearTimeout(showTimer);
+    clearTimeout(hideTimer);
     if (helloBtn.getAttribute("aria-expanded") === "true") closeHello(false);
     if (active && active.link !== link) closePreview();
     setInert(preview, false);
     preview.setAttribute("aria-hidden", "true");
-    positionCard(link, preview, 360);
+    positionPreview(link, preview);
     preview.classList.add("is-open");
     link.classList.add("is-open");
     link.setAttribute("aria-expanded", "true");
@@ -162,7 +199,7 @@
     setInert(helloCard, false);
     helloCard.setAttribute("aria-hidden", "false");
     helloBtn.setAttribute("aria-expanded", "true");
-    positionCard(helloBtn, helloCard, 384);
+    positionHello(helloBtn, helloCard, 384);
     helloCard.classList.add("is-open");
     var items = focusableInHello();
     if (items[0]) items[0].focus();
@@ -178,20 +215,38 @@
   }
 
   function reposition() {
-    if (active) positionCard(active.link, active.preview, 360);
-    if (helloOpen()) positionCard(helloBtn, helloCard, 384);
+    if (active) positionPreview(active.link, active.preview);
+    if (helloOpen()) positionHello(helloBtn, helloCard, 384);
   }
+
+  document.addEventListener(
+    "pointermove",
+    function (event) {
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+    },
+    { passive: true }
+  );
 
   companyLinks.forEach(function (link) {
     link.addEventListener("pointerenter", function (event) {
       pointerKind = event.pointerType || pointerKind;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
       if (event.pointerType === "touch") return;
       queueShow(link);
     });
 
     link.addEventListener("pointerleave", function (event) {
       if (event.pointerType === "touch") return;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
       clearTimeout(showTimer);
+      var next = event.relatedTarget;
+      if (active && active.link === link && next && active.preview.contains(next)) {
+        clearTimeout(hideTimer);
+        return;
+      }
       scheduleHide(link);
     });
 
@@ -210,6 +265,8 @@
 
     link.addEventListener("pointerdown", function (event) {
       pointerKind = event.pointerType || pointerKind;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
     });
 
     link.addEventListener("click", function (event) {
@@ -226,12 +283,22 @@
   });
 
   Array.prototype.forEach.call(document.querySelectorAll(".preview"), function (preview) {
-    preview.addEventListener("pointerenter", function () {
+    preview.addEventListener("pointerenter", function (event) {
+      pointerX = event.clientX;
+      pointerY = event.clientY;
       clearTimeout(hideTimer);
+      clearTimeout(showTimer);
     });
     preview.addEventListener("pointerleave", function (event) {
       if (event.pointerType === "touch") return;
       if (!active || active.preview !== preview) return;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      var next = event.relatedTarget;
+      if (next && (active.link.contains(next) || preview.contains(next))) {
+        clearTimeout(hideTimer);
+        return;
+      }
       scheduleHide(active.link);
     });
   });
