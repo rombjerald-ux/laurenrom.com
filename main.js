@@ -16,7 +16,7 @@
   var pointerKind = "mouse";
   var pointerX = 0;
   var pointerY = 0;
-  var PREVIEW_WIDTH = 428;
+  var PREVIEW_WIDTH = 460;
 
   function setInert(el, value) {
     try {
