@@ -17,6 +17,94 @@
   var pointerX = 0;
   var pointerY = 0;
   var PREVIEW_WIDTH = 460;
+  var backdrop = document.getElementById("preview-backdrop");
+  var sheetMode = window.matchMedia("(max-width: 700px)");
+  var sheetActive = null;
+  var lockedScrollY = 0;
+
+  function isSheetMode() {
+    return sheetMode.matches;
+  }
+
+  function lockScroll() {
+    lockedScrollY = window.scrollY || window.pageYOffset || 0;
+    document.body.classList.add("sheet-locked");
+    document.body.style.position = "fixed";
+    document.body.style.top = -lockedScrollY + "px";
+    document.body.style.left = "0";
+    document.body.style.right = "0";
+    document.body.style.width = "100%";
+  }
+
+  function unlockScroll() {
+    document.body.classList.remove("sheet-locked");
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    document.body.style.width = "";
+    window.scrollTo(0, lockedScrollY);
+  }
+
+  function sheetFocusables(preview) {
+    return Array.prototype.slice.call(preview.querySelectorAll("a, button")).filter(function (el) {
+      return !el.disabled && el.tabIndex !== -1 && el.offsetParent !== null;
+    });
+  }
+
+  function openSheet(link) {
+    var preview = document.getElementById(link.getAttribute("data-preview"));
+    if (!preview) return;
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    if (helloOpen()) closeHello(false);
+    if (active) closePreview();
+    if (sheetActive && sheetActive.preview !== preview) closeSheet(false);
+    if (sheetActive) return;
+    preview.style.left = "";
+    preview.style.top = "";
+    preview.style.width = "";
+    preview.style.transform = "";
+    preview.classList.remove("is-dragging");
+    setInert(preview, false);
+    preview.setAttribute("role", "dialog");
+    preview.setAttribute("aria-modal", "true");
+    var kicker = preview.querySelector(".kicker");
+    if (kicker) {
+      if (!kicker.id) kicker.id = preview.id + "-title";
+      preview.setAttribute("aria-labelledby", kicker.id);
+    }
+    preview.setAttribute("aria-hidden", "false");
+    link.setAttribute("aria-expanded", "true");
+    link.setAttribute("aria-haspopup", "dialog");
+    var inner = preview.querySelector(".preview-link");
+    if (inner) inner.setAttribute("tabindex", "0");
+    lockScroll();
+    // force reflow so the slide-up transition runs
+    void preview.offsetHeight;
+    preview.classList.add("is-open");
+    if (backdrop) backdrop.classList.add("is-open");
+    sheetActive = { link: link, preview: preview };
+    var closeBtn = preview.querySelector(".sheet-close");
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeSheet(returnFocus) {
+    if (!sheetActive) return;
+    var preview = sheetActive.preview;
+    var link = sheetActive.link;
+    sheetActive = null;
+    preview.classList.remove("is-open", "is-dragging");
+    preview.style.transform = "";
+    preview.setAttribute("aria-hidden", "true");
+    setInert(preview, true);
+    link.setAttribute("aria-expanded", "false");
+    var innerLink = preview.querySelector(".preview-link");
+    if (innerLink) innerLink.setAttribute("tabindex", "-1");
+    if (backdrop) backdrop.classList.remove("is-open");
+    unlockScroll();
+    if (returnFocus !== false) link.focus({ preventScroll: true });
+  }
 
   function setInert(el, value) {
     try {
@@ -27,6 +115,7 @@
   }
 
   function closePreview() {
+    if (sheetActive) closeSheet(false);
     if (!active) return;
     active.preview.classList.remove("is-open");
     active.preview.setAttribute("aria-hidden", "true");
@@ -158,6 +247,7 @@
   }
 
   function openPreview(link) {
+    if (isSheetMode()) return;
     var preview = document.getElementById(link.getAttribute("data-preview"));
     if (!preview) return;
     clearTimeout(showTimer);
@@ -215,6 +305,7 @@
   }
 
   function reposition() {
+    if (sheetActive) return;
     if (active) positionPreview(active.link, active.preview);
     if (helloOpen()) positionHello(helloBtn, helloCard, 384);
   }
@@ -233,6 +324,7 @@
       pointerKind = event.pointerType || pointerKind;
       pointerX = event.clientX;
       pointerY = event.clientY;
+      if (isSheetMode()) return;
       if (event.pointerType === "touch") return;
       queueShow(link);
     });
@@ -251,6 +343,7 @@
     });
 
     link.addEventListener("focus", function () {
+      if (isSheetMode()) return;
       requestAnimationFrame(function () {
         if (link.matches(":focus-visible")) {
           clearTimeout(hideTimer);
@@ -270,6 +363,12 @@
     });
 
     link.addEventListener("click", function (event) {
+      if (isSheetMode()) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        openSheet(link);
+        return;
+      }
       if (event.detail === 0) return;
       var touch =
         pointerKind === "touch" ||
@@ -365,15 +464,109 @@
     });
   }
 
+  if (backdrop) {
+    backdrop.addEventListener("click", function () {
+      closeSheet(true);
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".preview .sheet-close"), function (btn) {
+    btn.addEventListener("click", function () {
+      closeSheet(true);
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".preview"), function (preview) {
+    var startY = 0;
+    var startT = 0;
+    var dy = 0;
+    var dragging = false;
+    preview.addEventListener(
+      "touchstart",
+      function (event) {
+        if (!sheetActive || sheetActive.preview !== preview || event.touches.length !== 1) return;
+        if (event.target.closest && event.target.closest(".sheet-close")) return;
+        var onBar = event.target.closest && event.target.closest(".sheet-bar");
+        if (!onBar && preview.scrollTop > 0) return;
+        startY = event.touches[0].clientY;
+        startT = Date.now();
+        dy = 0;
+        dragging = true;
+      },
+      { passive: true }
+    );
+    preview.addEventListener(
+      "touchmove",
+      function (event) {
+        if (!dragging) return;
+        dy = event.touches[0].clientY - startY;
+        if (dy > 0) {
+          if (event.cancelable) event.preventDefault();
+          preview.classList.add("is-dragging");
+          preview.style.transform = "translateY(" + Math.round(dy) + "px)";
+        }
+      },
+      { passive: false }
+    );
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      preview.classList.remove("is-dragging");
+      var velocity = dy / Math.max(1, Date.now() - startT);
+      if (dy > 90 || (dy > 30 && velocity > 0.5)) {
+        preview.style.transform = "";
+        closeSheet(true);
+      } else {
+        preview.style.transform = "";
+      }
+      dy = 0;
+    }
+    preview.addEventListener("touchend", endDrag);
+    preview.addEventListener("touchcancel", endDrag);
+
+    preview.addEventListener("keydown", function (event) {
+      if (event.key !== "Tab" || !sheetActive || sheetActive.preview !== preview) return;
+      var items = sheetFocusables(preview);
+      if (!items.length) return;
+      var first = items[0];
+      var last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  });
+
+  function onSheetModeChange() {
+    if (isSheetMode()) {
+      if (active) closePreview();
+    } else {
+      if (sheetActive) closeSheet(false);
+      companyLinks.forEach(function (link) {
+        link.removeAttribute("aria-haspopup");
+      });
+    }
+  }
+  if (sheetMode.addEventListener) sheetMode.addEventListener("change", onSheetModeChange);
+  else if (sheetMode.addListener) sheetMode.addListener(onSheetModeChange);
+
   document.addEventListener("pointerdown", function (event) {
     var target = event.target;
     if (!target || !target.closest) return;
+    if (sheetActive) return;
     if (active && !target.closest(".preview") && !target.closest(".co")) closePreview();
     if (helloOpen() && !target.closest(".hello-card") && !target.closest(".hello")) closeHello(false);
   });
 
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
+    if (sheetActive) {
+      closeSheet(true);
+      return;
+    }
     if (helloOpen()) {
       closeHello(true);
       return;

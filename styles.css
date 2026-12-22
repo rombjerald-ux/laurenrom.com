@@ -274,6 +274,7 @@ hr {
 }
 
 .preview {
+  border-radius: 10px;
   width: min(28.75rem, calc(100vw - 1.5rem));
   overflow: hidden;
   transform: scale(0.96);
@@ -312,19 +313,26 @@ hr {
 }
 
 .preview-thumb {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   aspect-ratio: 16 / 10;
+  padding: 0.3rem;
   border: 1px solid rgba(20, 20, 20, 0.14);
+  border-radius: 6px;
   background: #f6f5f2;
 }
 
 .preview-thumb img {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
   object-position: center center;
+  border-radius: 3px;
 }
 
 .preview-copy {
@@ -495,5 +503,136 @@ hr {
   .preview-link:hover .arrow,
   .row-link:hover .arrow {
     transform: none;
+  }
+}
+
+/* Mobile / small-tablet bottom sheet (hidden on desktop) */
+.preview-backdrop,
+.sheet-bar,
+.sheet-close {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .preview-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: rgba(20, 20, 20, 0.42);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 240ms;
+  }
+
+  .preview-backdrop.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 0s;
+  }
+
+  .card.preview {
+    position: fixed;
+    z-index: 30;
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: 100% !important;
+    max-width: none;
+    max-height: calc(100dvh - 3rem);
+    overflow: auto;
+    border-radius: 18px 18px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    background: #ffffff;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateY(100%);
+    transform-origin: bottom center;
+    transition:
+      transform 280ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 280ms;
+    touch-action: pan-y;
+  }
+
+  .card.preview.is-open {
+    transform: translateY(0);
+    transition:
+      transform 280ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 0s;
+  }
+
+  .card.preview.is-dragging {
+    transition: none;
+  }
+
+  .sheet-bar {
+    display: flex;
+    justify-content: center;
+    padding: 0.6rem 0 0.1rem;
+    touch-action: none;
+  }
+
+  .sheet-grip {
+    display: block;
+    width: 2.5rem;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(20, 20, 20, 0.22);
+  }
+
+  .sheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 0.7rem;
+    right: 0.75rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid rgba(20, 20, 20, 0.16);
+    border-radius: 50%;
+    background: #ffffff;
+    color: var(--ink);
+    z-index: 1;
+  }
+
+  .sheet-close:hover {
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+
+  .card.preview .preview-link {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: stretch;
+    padding: 0.6rem 1.1rem 1.4rem;
+  }
+
+  .card.preview .preview-thumb {
+    width: 100%;
+    max-height: 46dvh;
+    padding: 0.5rem;
+  }
+
+  .card.preview .preview-copy {
+    padding: 0 0.1rem;
+  }
+
+  .card.preview .kicker {
+    font-size: 0.85rem;
+  }
+
+  .card.preview .preview-note {
+    font-size: 0.9rem;
+  }
+
+  body.sheet-locked {
+    overflow: hidden;
   }
 }
